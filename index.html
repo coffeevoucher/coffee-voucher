@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ELMEHY Coffee Voucher</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{--bg:#f3f5fa;--card:#ffffff;--ink:#1f2a44;--muted:#7d7b7d;--accent:#3c5ead;--accent-ink:#fff;--line:#dde2ee;--ok:#2f7a3d;--bad:#b23a2a;--cup-empty:#d9d8d9}
+@media (prefers-color-scheme:dark){:root{--bg:#121726;--card:#1b2235;--ink:#e9edf7;--muted:#a3a1a3;--accent:#7f9be0;--accent-ink:#121726;--line:#2c3550;--ok:#6cc27b;--bad:#ef7a68;--cup-empty:#3a4157}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:460px;margin:0 auto;padding:32px 16px 48px}
+.logo{display:block;width:200px;max-width:70%;margin:0 auto 18px;background:#fff;border-radius:12px;padding:8px 12px}
+h1{font-size:1.6rem;color:var(--accent);margin:0 0 4px;text-align:center}
+.sub{color:var(--muted);text-align:center;margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+label{font-weight:600;display:block;margin-bottom:6px}
+input{width:100%;font:inherit;font-size:1.2rem;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:14px 16px;cursor:pointer;background:var(--accent);color:var(--accent-ink);width:100%;margin-top:14px;font-size:1.1rem}
+button:disabled{opacity:.5;cursor:default}
+.cups{display:flex;justify-content:center;gap:18px;margin:22px 0 10px}
+.cups svg{width:58px;height:58px}
+.cup-full .fill{fill:var(--accent)} .cup-empty .fill{fill:var(--cup-empty)}
+.cups svg .outline{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.msg{text-align:center;min-height:1.5em;font-weight:600;margin:4px 0 0}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="ELMEHY">
+  <h1>☕ Coffee Voucher</h1>
+  <p class="sub">Every employee gets <b>3 free cups</b>. Enter your ID to use one.</p>
+  <div class="card">
+    <form id="f" autocomplete="off">
+      <label for="emp">Employee ID</label>
+      <input id="emp" maxlength="40" placeholder="e.g. 1042" inputmode="numeric" required>
+      <button id="go" type="submit" disabled>Use 1 cup</button>
+    </form>
+    <div class="cups" id="cups" aria-live="polite"></div>
+    <p class="msg" id="msg"></p>
+  </div>
+</main>
+
+<script>
+// ⬇️ Paste your Google Apps Script Web App URL (ends with /exec) here
+const API_URL = "PASTE_YOUR_APPS_SCRIPT_URL_HERE";
+const MAX = 3;
+
+const $ = id => document.getElementById(id);
+const form = $('f'), input = $('emp'), btn = $('go'), msg = $('msg');
+let busy = false;
+
+function cupSvg(full){
+  const s = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  s.setAttribute('viewBox','0 0 64 64'); s.setAttribute('class', full ? 'cup-full' : 'cup-empty');
+  s.setAttribute('aria-label', full ? 'cup available' : 'cup used');
+  s.innerHTML = '<path class="fill" d="M12 24h34v14c0 9-7 16-17 16S12 47 12 38z"/><path class="outline" d="M12 24h34v14c0 9-7 16-17 16S12 47 12 38z M46 28h4a6 6 0 0 1 0 12h-5 M22 8c-2 3 2 5 0 9 M30 6c-2 3 2 5 0 9 M38 8c-2 3 2 5 0 9"/>';
+  return s;
+}
+function showCups(left){ const c=$('cups'); c.replaceChildren(); if(left==null) return; for(let i=0;i<MAX;i++) c.appendChild(cupSvg(i<left)); }
+function say(t, cls=''){ msg.textContent = t; msg.className = 'msg ' + cls; }
+function cleanId(v){ return v.trim().toUpperCase().replace(/[^A-Z0-9_\-.]/g,''); }
+function firstName(n){ return String(n||'').trim().split(/\s+/)[0] || ''; }
+function refresh(){ btn.disabled = busy || !cleanId(input.value); }
+
+input.addEventListener('input', () => { refresh(); showCups(null); say(''); });
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = cleanId(input.value);
+  if (busy || !id) return;
+  busy = true; refresh(); say('Checking…');
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight
+      body: JSON.stringify({ id })
+    });
+    const r = await res.json();
+    const who = firstName(r.name) || id;
+    if (r.ok) {
+      showCups(r.left);
+      say(r.left ? `Enjoy, ${who}! ${r.left} cup${r.left > 1 ? 's' : ''} left.` : `Enjoy your last cup, ${who}!`, 'ok');
+      input.value = '';
+    } else if (r.error === 'no_cups') {
+      showCups(0); say(`Sorry ${who}, all ${MAX} cups are used.`, 'bad');
+    } else {
+      showCups(null); say(r.message || 'Something went wrong.', 'bad');
+    }
+  } catch (err) {
+    say('Could not connect. Please try again.', 'bad');
+  } finally {
+    busy = false; refresh();
+  }
+});
+</script>
+</body>
+</html>
