@@ -46,7 +46,7 @@ button:disabled{opacity:.5;cursor:default}
 
 <script>
 // ⬇️ Paste your Google Apps Script Web App URL (ends with /exec) here
-const API_URL = "https://script.google.com/macros/s/AKfycbz6ziS0O1YNnxw21Zkl7aN4m9rU3KAq-VFSEJZ7OzLn_G0BTfL1oGxvgHsTHRopZUN1pw/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxYiCdp2QqnTD2wbql4e4sz8qHgPF4-JubKjOM8vkXSc162ZXiGH_OcfKgDn4G5owtr/exec";
 const MAX = 3;
 
 const $ = id => document.getElementById(id);
@@ -79,7 +79,12 @@ form.addEventListener('submit', async e => {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight
       body: JSON.stringify({ id })
     });
-    const r = await res.json();
+    const text = await res.text();
+    let r;
+    try { r = JSON.parse(text); }
+    catch { throw new Error(/accounts\.google|signin|ServiceLogin/i.test(text)
+      ? 'The script asks for sign-in. In Apps Script set "Who has access" to "Anyone" and redeploy.'
+      : 'The script returned an error page. Redeploy it as a New version.'); }
     const who = firstName(r.name) || id;
     if (r.ok) {
       showCups(r.left);
@@ -91,7 +96,9 @@ form.addEventListener('submit', async e => {
       showCups(null); say(r.message || 'Something went wrong.', 'bad');
     }
   } catch (err) {
-    say('Could not connect. Please try again.', 'bad');
+    console.error(err);
+    say(err && err.message && !/fetch|network/i.test(err.message) ? err.message
+      : 'Could not reach the script. Check "Who has access" is "Anyone", then redeploy.', 'bad');
   } finally {
     busy = false; refresh();
   }
